@@ -42,6 +42,8 @@ input,select{font:inherit;color:#1D2420;border:1px solid #DCE3DE;border-radius:7
 .confirm{background:#FBEBDD;padding:8px 10px;border-radius:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1D2420;color:#fff;padding:9px 16px;border-radius:8px}
 #inst{display:none;align-self:flex-start}
+.relog{background:#FFF1D6;border:1px solid #F1D28A;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.tile.off{background:#F7F8F7;border-style:dashed}.tile.off strong{color:#5E6B64}
 .ios{background:#E6EEF8;border:1px solid #BCD0EA;border-radius:12px;padding:12px 14px;font-size:14px}
 footer{font-size:13px;color:#5E6B64;text-align:center;padding:0 16px 24px}
 </style>
@@ -61,24 +63,37 @@ const S={u:null,view:"home",A:null,msg:"",conf:null};
 function toast(t){const e=$("#toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600);}
 async function api(fn,...args){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn,args})});const j=await r.json();if(!j.ok)throw new Error(j.err||"Erreur");return j.r;}
 const store={get(){try{const x=JSON.parse(localStorage.getItem("esp_s")||"null");return x&&x.exp>Date.now()?x:null;}catch(e){return null;}},set(u){try{if(u&&u.email)localStorage.setItem("esp_last",u.email);localStorage.setItem("esp_s",JSON.stringify(Object.assign({},u,{exp:Date.now()+5.5*3600e3})));}catch(e){}},clear(){try{localStorage.removeItem("esp_s");}catch(e){}}};
-const tkStore={get(){try{const x=JSON.parse(localStorage.getItem("esp_tk")||"null");return x&&x.exp>Date.now()?x:null;}catch(e){return null;}},set(t,u){try{localStorage.setItem("esp_tk",JSON.stringify({t:t,nom:u.nom,email:u.email,exp:Date.now()+89*864e5}));}catch(e){}},clear(){try{localStorage.removeItem("esp_tk");}catch(e){}}};
-const HOME=new URLSearchParams(location.search).get("home")==="1";
+const tkStore={get(){try{const x=JSON.parse(localStorage.getItem("esp_tk")||"null");return x&&x.exp>Date.now()?x:null;}catch(e){return null;}},set(t,u){try{localStorage.setItem("esp_tk",JSON.stringify({t:t,nom:u.nom,email:u.email,am:u.am||u.mods||null,ar:u.ar||u.role||"",exp:Date.now()+89*864e5}));}catch(e){}},clear(){try{localStorage.removeItem("esp_tk");}catch(e){}}};
+const QP=new URLSearchParams(location.search),HOME=QP.get("home")==="1",RELOG=QP.get("relog")==="1",TO=QP.get("to")||"";
+if(RELOG||TO){try{history.replaceState(null,"",location.pathname+(HOME?"?home=1":""));}catch(e){}}
+/* Bloc 28 : modules réels du compte (le jeton Tickets 90 j n'ouvre que Tickets, mais l'accueil doit savoir si la personne a d'autres espaces). */
+function amOf(u){return (u&&(u.am||(!u.dev&&u.mods)))||null;}
+function onlyTk(u){const a=amOf(u);if(!a)return false;return (u.ar||u.role)!=="admin"&&a.length>0&&a.every(x=>x==="tickets");}
+const TOURL={pro:u=>u.pro+u.s,prospection:u=>"prospection.html?s="+encodeURIComponent(u.s),evenements:u=>"evenements.html?s="+encodeURIComponent(u.s)};
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent),installed=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 function render(){const A=$("#app");$("#out").hidden=!S.u;$("#who").textContent=S.u?(S.u.nom||S.u.email):"";
- if(!S.u){A.innerHTML=`<section class="card login"><h1>Bienvenue</h1><p class="muted" style="margin:0">Connectez-vous avec votre compte Google pour accéder à vos outils.</p><div id="gbtn"></div>${S.msg?`<p class="err">${esc(S.msg)}</p>`:""}</section>`;gsi();return;}
+ if(!S.u){const tk0=tkStore.get();A.innerHTML=`<section class="card login"><h1>${S.relog?"Reconnexion":"Bienvenue"}</h1><p class="muted" style="margin:0">${S.relog?"Votre connexion Google a expiré. Reconnectez-vous pour ouvrir cet espace.":"Connectez-vous avec votre compte Google pour accéder à vos outils."}</p><div id="gbtn"></div>${S.msg?`<p class="err">${esc(S.msg)}</p>`:""}${tk0?`<p class="muted" style="margin:0"><a href="./?home=1">Continuer sans reconnexion (Tickets seulement)</a></p>`:""}</section>`;gsi();return;}
  if(S.view==="acces")return vAcces();
  const m=S.u.mods||[],tiles=[],tk=tkStore.get();
- if(m.length===1&&m[0]==="tickets"&&S.u.role!=="admin"&&!HOME){location.replace("tickets.html");return;}
+ if(!HOME&&(S.u.dev?onlyTk(S.u):(m.length===1&&m[0]==="tickets"&&S.u.role!=="admin"))){location.replace("tickets.html");return;}
+ const dev=!!S.u.dev,am=dev?(amOf(S.u)||["tickets"]):m,off=(cls,tag,name,col)=>`<button class="tile ${cls} off" type="button" data-relog><span class="tag">${tag}</span><strong>${name}</strong><span class="d">Reconnexion nécessaire</span><span class="go" style="color:${col}">Se reconnecter avec Google →</span></button>`;
  const tkTile=m.includes("tickets")?`<a class="tile tk" href="tickets.html?s=${encodeURIComponent(tk&&tk.email===S.u.email?tk.t:S.u.s)}"><span class="tag">Dépenses</span><strong>Tickets</strong><span class="d">Photo d'un ticket de caisse, notes de frais, remboursements.</span><span class="go" style="color:#9A5B00">Ouvrir →</span></a>`:"";
  if(tkTile&&window.matchMedia("(max-width:700px)").matches)tiles.push(tkTile);
+ if(dev&&am.includes("pro"))tiles.push(off("","Clients pro","Commandes Pro","#17936F"));
  if(m.includes("pro"))tiles.push(`<a class="tile" href="${esc(S.u.pro+S.u.s)}"><span class="tag">Clients pro</span><strong>Commandes Pro</strong><span class="d">Clients, tri, disponibilités, commandes reçues, relances.</span><span class="go">Ouvrir →</span></a>`);
+ if(dev&&am.includes("prospection"))tiles.push(off("pros","Terrain","Prospection","#1F5FA8"));
  if(m.includes("prospection"))tiles.push(`<a class="tile pros" href="prospection.html?s=${encodeURIComponent(S.u.s)}"><span class="tag">Terrain</span><strong>Prospection</strong><span class="d">Carte des clients, fiches, échanges, visites.</span><span class="go" style="color:#1F5FA8">Ouvrir →</span></a>`);
+ if(dev&&am.includes("groupe"))tiles.push(off("grp","Ventes groupées","Commandes groupées","#B4580A"));
  if(m.includes("groupe"))tiles.push(`<a class="tile grp" href="${GROUPE}"><span class="tag">Ventes groupées</span><strong>Commandes groupées</strong><span class="d">Ventes en cours, commandes des participants, distributions.</span><span class="go" style="color:#B4580A">Ouvrir →</span></a>`);
  if(tkTile&&!window.matchMedia("(max-width:700px)").matches)tiles.push(tkTile);
+ if(dev&&am.includes("huitres"))tiles.push(off("hu","Vente huîtres","🦪 Caisse huîtres","#1F6F8B"));
  if(m.includes("huitres"))tiles.push(`<a class="tile hu" href="${HUITRES}" target="_blank" rel="noopener"><span class="tag">Vente huîtres</span><strong>🦪 Caisse huîtres</strong><span class="d">Caisse de la vente d'huîtres Papytaine (s'ouvre dans un nouvel onglet).</span><span class="go" style="color:#1F6F8B">Ouvrir ↗</span></a>`);
+ if(dev&&am.includes("evenements"))tiles.push(off("ev","Réservations","📅 Événements","#7B3FA0"));
  if(m.includes("evenements"))tiles.push(`<a class="tile ev" href="evenements.html?s=${encodeURIComponent(S.u.s)}"><span class="tag">Réservations</span><strong>📅 Événements</strong><span class="d">Portes ouvertes, repas, ateliers : lien de réservation, inscrits, jour J.</span><span class="go" style="color:#7B3FA0">Ouvrir →</span></a>`);
+ if(dev&&(S.u.ar||S.u.tkRole)==="admin")tiles.push(off("acc","Administration","Accès","#1D2420"));
  if(S.u.role==="admin")tiles.push(`<button class="tile acc" type="button" data-acces><span class="tag">Administration</span><strong>Accès</strong><span class="d">Qui peut ouvrir quels espaces, avec son compte Google.</span><span class="go" style="color:#1D2420">Gérer →</span></button>`);
- A.innerHTML=`<h1>Bonjour ${esc((S.u.nom||"").split(" ")[0]||"")}</h1><p class="sub">Vos outils, au même endroit.</p><div class="grid">${tiles.join("")||'<p class="muted">Aucun espace ne vous est encore ouvert.</p>'}</div><button id="inst" class="btn g" type="button">📲 Installer l'appli sur ce téléphone</button>${isIOS&&!installed?`<div class="ios"><b>📲 Installer l'appli sur l'iPhone</b><br>Ouvrez cette page dans <b>Safari</b>, touchez <b>Partager ⬆️</b> puis <b>« Sur l'écran d'accueil »</b>.</div>`:""}${S.u.dev?`<p class="muted" style="margin:0">Connexion longue (Tickets). Pour les autres espaces : <button class="btn g" type="button" data-relog>se connecter avec Google</button></p>`:""}`;
+ const relogBox=dev&&am.some(x=>x!=="tickets")?`<div class="relog"><span>Votre connexion Google a expiré. <b>Tickets</b> reste ouvert ; pour les autres espaces, reconnectez-vous.</span><button class="btn" type="button" data-relog>Se reconnecter avec Google</button></div>`:"";
+ A.innerHTML=`<h1>Bonjour ${esc((S.u.nom||"").split(" ")[0]||"")}</h1><p class="sub">Vos outils, au même endroit.</p>${relogBox}<div class="grid">${tiles.join("")||'<p class="muted">Aucun espace ne vous est encore ouvert.</p>'}</div><button id="inst" class="btn g" type="button">📲 Installer l'appli sur ce téléphone</button>${isIOS&&!installed?`<div class="ios"><b>📲 Installer l'appli sur l'iPhone</b><br>Ouvrez cette page dans <b>Safari</b>, touchez <b>Partager ⬆️</b> puis <b>« Sur l'écran d'accueil »</b>.</div>`:""}${dev&&!relogBox?`<p class="muted" style="margin:0">Connexion longue (Tickets). Pour les autres espaces : <button class="btn g" type="button" data-relog>se connecter avec Google</button></p>`:""}`;
  if(window.__bip)$("#inst").style.display="block";}
 function vAcces(){const A=$("#app");if(!S.A){A.innerHTML=`<p class="muted">Chargement des accès…</p>`;api("hub_acces",S.u.s).then(a=>{S.A=a;render();}).catch(e=>{toast(e.message);S.view="home";render();});return;}
  const M=S.A.modules;
@@ -96,7 +111,7 @@ function vAcces(){const A=$("#app");if(!S.A){A.innerHTML=`<p class="muted">Charg
 function readRow(tr){const o={email:tr.dataset.p||(tr.querySelector('[data-f="email"]')||{}).value||"",nom:tr.querySelector('[data-f="nom"]').value.trim(),role:tr.querySelector('[data-f="role"]').value,mods:[...tr.querySelectorAll("[data-m]")].filter(i=>i.checked).map(i=>i.dataset.m)};o.email=o.email.trim();return o;}
 document.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
  if(t.id==="out"){const s0=(S.u&&S.u.s)||((store.get()||{}).s)||"",t0=(tkStore.get()||{}).t||"";store.clear();tkStore.clear();try{["esp_h_pro","esp_h_prosp","esp_h_tk","tk_pref"].forEach(k=>localStorage.removeItem(k));Object.keys(localStorage).filter(k=>/^(espc1_|prosp_)/.test(k)).forEach(k=>localStorage.removeItem(k));}catch(x){}try{google.accounts.id.disableAutoSelect();}catch(x){}S.u=null;S.msg="";S.view="home";S.A=null;render();if(s0){try{await api("hub_logout",s0);}catch(x){}}if(t0&&t0!==s0){try{await api("hub_logout",t0);}catch(x){}}return;}
- if(d.relog!==undefined){S.u=null;S.msg="";render();return;}
+ if(d.relog!==undefined){S.u=null;S.msg="";S.relog=true;render();return;}
  if(t.id==="inst"&&window.__bip){window.__bip.prompt();window.__bip=null;t.style.display="none";return;}
  if(d.acces!==undefined){S.view="acces";S.A=null;render();return;}
  if(d.home!==undefined){S.view="home";render();return;}
@@ -110,13 +125,13 @@ function gsi(){if(!window.google||!google.accounts||!google.accounts.id){setTime
  if(!gsiDone){gsiDone=true;google.accounts.id.initialize({client_id:GCID,callback:onCred,auto_select:true,cancel_on_tap_outside:false,login_hint:(function(){try{return localStorage.getItem("esp_last")||undefined;}catch(e){return undefined;}})()});}
  const b=$("#gbtn");if(b){google.accounts.id.renderButton(b,{theme:"filled_blue",size:"large",text:"signin_with",shape:"pill",locale:"fr"});google.accounts.id.prompt();}}
 async function onCred(r){S.msg="";$("#app").innerHTML='<p class="muted">Connexion…</p>';
- try{const u=await api("hub_login",r.credential);if(!u.ok){S.msg=u.msg;S.u=null;try{google.accounts.id.disableAutoSelect();}catch(x){}render();return;}S.u=u;store.set(u);if(u.tk)tkStore.set(u.tk,u);S.view="home";render();}
+ try{const u=await api("hub_login",r.credential);if(!u.ok){S.msg=u.msg;S.u=null;try{google.accounts.id.disableAutoSelect();}catch(x){}render();return;}S.u=u;store.set(u);if(u.tk)tkStore.set(u.tk,u);S.relog=false;if(TO&&TOURL[TO]&&(u.mods||[]).includes(TO==="pro"?"pro":TO)){location.href=TOURL[TO](u);return;}S.view="home";render();}
  catch(e){S.msg="Connexion impossible : "+e.message;render();}}
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();window.__bip=e;const b=$("#inst");if(b)b.style.display="block";});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-(async()=>{const s=store.get();if(s){S.u=s;render();try{const r=await api("hub_session",s.s);if(r.ok){S.u=Object.assign({},s,r);store.set(S.u);render();}else{store.clear();S.u=null;render();}}catch(e){}return;}
+(async()=>{if(RELOG){S.relog=true;if(!store.get()){render();return;}}const s=store.get();if(s){S.u=s;render();try{const r=await api("hub_session",s.s);if(r.ok){S.u=Object.assign({},s,r);store.set(S.u);render();}else{store.clear();S.u=null;render();}}catch(e){}return;}
  /* Session longue Tickets (90 j, prolongée à chaque usage, révoquée si l'accès change) : seulement le module Tickets, sans reconnexion Google. */
- const tk=tkStore.get();if(tk){S.u={nom:tk.nom,email:tk.email,mods:["tickets"],role:"membre",s:tk.t,dev:true};render();try{const r=await api("hub_session",tk.t);if(r.ok){S.u=Object.assign({},S.u,r,{s:tk.t,dev:true});render();}else{tkStore.clear();S.u=null;render();}}catch(e){}return;}
+ const tk=tkStore.get();if(tk){S.u={nom:tk.nom,email:tk.email,mods:["tickets"],am:tk.am||null,ar:tk.ar||"",role:"membre",s:tk.t,dev:true};render();try{const r=await api("hub_session",tk.t);if(r.ok){S.u=Object.assign({},S.u,r,{s:tk.t,dev:true});if(r.am){try{const x=JSON.parse(localStorage.getItem("esp_tk")||"null");if(x){x.am=r.am;x.ar=r.ar||"";localStorage.setItem("esp_tk",JSON.stringify(x));}}catch(e){}}render();}else{tkStore.clear();S.u=null;render();}}catch(e){}return;}
  render();})();
 </script>
 </body>
